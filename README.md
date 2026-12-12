@@ -94,7 +94,7 @@ Unlike conventional quiz apps that function merely as basic multiple-choice surv
   - **Student (`student`):** Take quizzes, track learning progress, and manage `studentProfile` fields (batch/grade, roll ID, institution, preferred subjects, learning goals) at `/profile`.
   - **Teacher (`teacher`):** Create quizzes, generate AI quizzes, manage own quizzes & gradebooks, and edit `teacherProfile` fields (department, expertise, qualification, experience, institution) at `/profile`.
   - **Admin (`admin`):** Full platform console at `/admin` to manage user roles, delete accounts (with self-protection), moderate all quizzes/gradebooks, and inspect recent submissions.
-- **Standardized Backend Envelope:** Centralized `AppError`, `successResponse`, `errorHandler` middleware, and startup `verifyJwtEnv()` credential checks.
+- **Standardized Backend Envelope & Rate Limiting:** Centralized `AppError`, `successResponse`, `errorHandler` middleware, startup `verifyJwtEnv()` checks, and tiered IP rate limiting (`apiRateLimiter` 200/15m, `authRateLimiter` 20/15m, `aiRateLimiter` 15/10m returning `429` + `Retry-After`).
 
 ---
 
@@ -342,7 +342,8 @@ online-quiz-maker/
 │   │   │   ├── authMiddleware.js           # Cookie/Bearer protect, optionalAuth & authorizeRoles
 │   │   │   ├── cookieMiddleware.js         # Zero-dependency Cookie header parser
 │   │   │   ├── errorMiddleware.js          # Centralized AppError normalization handler
-│   │   │   └── notFoundMiddleware.js       # 404 AppError forwarder
+│   │   │   ├── notFoundMiddleware.js       # 404 AppError forwarder
+│   │   │   └── rateLimitMiddleware.js      # Tiered IP rate limiting (API, Auth, AI)
 │   │   ├── models/
 │   │   │   ├── Quiz.js                     # Quiz schema (schedule, assignedEmails)
 │   │   │   ├── Result.js                   # Result schema (isExpired, scores)

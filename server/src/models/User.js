@@ -1,5 +1,5 @@
 const mongoose = require('mongoose');
-const { hashPassword, comparePassword } = require('../utils/passwordUtils');
+const { comparePassword } = require('../utils/passwordUtils');
 
 const studentProfileSchema = new mongoose.Schema(
   {
@@ -76,12 +76,6 @@ const userSchema = new mongoose.Schema(
     timestamps: true,
   }
 );
-
-userSchema.pre('save', async function (next) {
-  if (!this.isModified('password')) return next();
-  this.password = await hashPassword(this.password);
-  next();
-});
 
 userSchema.methods.matchPassword = async function (enteredPassword) {
   return await comparePassword(enteredPassword, this.password);

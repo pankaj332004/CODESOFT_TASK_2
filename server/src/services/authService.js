@@ -157,7 +157,19 @@ const issueTokenPair = async (userRecord) => {
   };
 };
 
+const normalizeEmail = (email) => String(email || '').trim().toLowerCase();
+
 const registerUser = async ({ name, email, password, role = 'student' }) => {
+  const normalizedName = String(name || '').trim();
+  const normalizedEmail = normalizeEmail(email);
+
+  if (!normalizedName) {
+    throw new AppError('Please provide your name', 400);
+  }
+  if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+    throw new AppError('Please provide a valid email address', 400);
+  }
+
   const pwdCheck = validatePasswordStrength(password);
   if (!pwdCheck.valid) {
     throw new AppError(pwdCheck.message, 400);
@@ -169,28 +181,34 @@ const registerUser = async ({ name, email, password, role = 'student' }) => {
     ? String(role).toLowerCase()
     : 'student';
 
+  // Hash password explicitly before creating the user in either store
+  const hashedPassword = await hashPassword(password);
+
   if (dbStatus.isConnected) {
-    const userExists = await User.findOne({ email });
+    const userExists = await User.findOne({ email: normalizedEmail });
     if (userExists) {
       throw new AppError('User with this email already exists', 400);
     }
 
-    const user = await User.create({ name, email, password, role: assignedRole });
+    const user = await User.create({
+      name: normalizedName,
+      email: normalizedEmail,
+      password: hashedPassword,
+      role: assignedRole,
+    });
     return await issueTokenPair(user);
   }
 
   // Fallback memory store
-  const existing = memoryUsers.find((u) => u.email.toLowerCase() === email.toLowerCase());
+  const existing = memoryUsers.find((u) => normalizeEmail(u.email) === normalizedEmail);
   if (existing) {
     throw new AppError('User with this email already exists', 400);
   }
 
-  const hashedPassword = await hashPassword(password);
-
   const newUser = {
     _id: `usr_${Date.now()}`,
-    name,
-    email,
+    name: normalizedName,
+    email: normalizedEmail,
     password: hashedPassword,
     role: assignedRole,
     avatar: '',
@@ -206,10 +224,11 @@ const registerUser = async ({ name, email, password, role = 'student' }) => {
 };
 
 const verifyUserCredentials = async ({ email, password }) => {
+  const normalizedEmail = normalizeEmail(email);
   const dbStatus = getDbStatus();
 
   if (dbStatus.isConnected) {
-    const user = await User.findOne({ email }).select('+password');
+    const user = await User.findOne({ email: normalizedEmail }).select('+password');
     if (!user || !(await user.matchPassword(password))) {
       throw new AppError('Invalid email or password', 401);
     }
@@ -217,7 +236,7 @@ const verifyUserCredentials = async ({ email, password }) => {
   }
 
   // Fallback store (always verify against bcrypt hash)
-  const user = memoryUsers.find((u) => u.email.toLowerCase() === email.toLowerCase());
+  const user = memoryUsers.find((u) => normalizeEmail(u.email) === normalizedEmail);
   if (!user || !(await comparePassword(password, user.password))) {
     throw new AppError('Invalid email or password', 401);
   }
@@ -422,8 +441,8 @@ const seedDefaultUsers = async () => {
       if (!existing) {
         await User.create({
           name: u.name,
-          email: u.email,
-          password: DEFAULT_DEMO_PASSWORD,
+          email: normalizeEmail(u.email),
+          password: u.password,
           role: u.role,
           avatar: u.avatar,
           bio: u.bio,

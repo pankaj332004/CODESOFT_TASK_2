@@ -3,14 +3,14 @@ const bcrypt = require('bcryptjs');
 const SALT_ROUNDS = Number(process.env.BCRYPT_SALT_ROUNDS) || 10;
 
 /**
- * Validates that a password has at least 6 chars, 1 uppercase, 1 lowercase,
+ * Validates that a password has at least 8 chars, 1 uppercase, 1 lowercase,
  * 1 number, and 1 special character.
  */
 const validatePasswordStrength = (password) => {
   const pwd = typeof password === 'string' ? password : '';
 
-  if (pwd.length < 6) {
-    return { valid: false, message: 'Password must be at least 6 characters long' };
+  if (pwd.length < 8) {
+    return { valid: false, message: 'Password must be at least 8 characters long' };
   }
   if (!/[A-Z]/.test(pwd)) {
     return { valid: false, message: 'Password must include at least one uppercase letter (A-Z)' };

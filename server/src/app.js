@@ -10,8 +10,10 @@ const adminRoutes = require('./routes/adminRoutes');
 const notFound = require('./middleware/notFoundMiddleware');
 const errorHandler = require('./middleware/errorMiddleware');
 const cookieParser = require('./middleware/cookieMiddleware');
+const { apiRateLimiter } = require('./middleware/rateLimitMiddleware');
 
 const app = express();
+app.set('trust proxy', 1);
 
 // Middleware
 app.use(cors({
@@ -53,7 +55,8 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-// API Routes
+// API Rate Limiter & Routes
+app.use('/api', apiRateLimiter);
 app.use('/api/auth', authRoutes);
 app.use('/api/quizzes', quizRoutes);
 app.use('/api/results', resultRoutes);

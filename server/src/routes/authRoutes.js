@@ -10,12 +10,13 @@ const {
   updateProfile,
 } = require('../controllers/authController');
 const { protect } = require('../middleware/authMiddleware');
+const { authRateLimiter } = require('../middleware/rateLimitMiddleware');
 
-router.post('/register', register);
-router.post('/login', login);
-router.post('/pkce/authorize', login);
-router.post('/pkce/token', exchangePkceToken);
-router.post('/refresh', refresh);
+router.post('/register', authRateLimiter, register);
+router.post('/login', authRateLimiter, login);
+router.post('/pkce/authorize', authRateLimiter, login);
+router.post('/pkce/token', authRateLimiter, exchangePkceToken);
+router.post('/refresh', authRateLimiter, refresh);
 router.post('/logout', logout);
 router.route('/profile').get(protect, getProfile).put(protect, updateProfile).patch(protect, updateProfile);
 router.get('/me', protect, getProfile);
