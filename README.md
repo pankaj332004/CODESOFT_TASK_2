@@ -89,7 +89,7 @@ Unlike conventional quiz apps that function merely as basic multiple-choice surv
 ### 7. 🔐 PKCE Login, HttpOnly Cookie Auth & Role-Based Access Control (RBAC)
 - **Mandatory PKCE (`S256`) Login Flow:** Login always follows the 2-step RFC 7636 PKCE handshake — `POST /api/auth/login` verifies credentials + SHA-256 `codeChallenge` and issues a single-use 60s `code`, which `POST /api/auth/pkce/token` exchanges with `codeVerifier` before issuing cookies.
 - **`HttpOnly` Cookie Sessions:** Short-lived `accessToken` (15m) and rotating `refreshToken` (7d) JWTs are stored strictly in `HttpOnly` cookies (never in `localStorage`) with silent refresh on `401`.
-- **Strong Password Policy & Bcrypt Hashing:** Registration enforces 6+ characters, 1 uppercase, 1 lowercase, 1 number, and 1 special character; all passwords (including seeded accounts) are stored as salted `bcryptjs` hashes.
+- **Normalized Accounts, Strong Passwords & Bcrypt Hashing:** Emails are trimmed and lowercased (`trim().toLowerCase()`) on signup and login; registration enforces 6+ characters, 1 uppercase, 1 lowercase, 1 number, and 1 special character; passwords are explicitly salted and hashed with `bcryptjs` (`BCRYPT_SALT_ROUNDS`) before user creation.
 - **3 Distinct Roles & Dedicated Profiles:**
   - **Student (`student`):** Take quizzes, track learning progress, and manage `studentProfile` fields (batch/grade, roll ID, institution, preferred subjects, learning goals) at `/profile`.
   - **Teacher (`teacher`):** Create quizzes, generate AI quizzes, manage own quizzes & gradebooks, and edit `teacherProfile` fields (department, expertise, qualification, experience, institution) at `/profile`.
@@ -434,18 +434,31 @@ cp server/.env.example server/.env
 Edit `server/.env`:
 ```env
 PORT=5000
+NODE_ENV=development
+
 MONGODB_URI=mongodb+srv://<username>:<password>@cluster0.mongodb.net/quiz_maker?retryWrites=true&w=majority
+
 JWT_SECRET=your_jwt_secret_key_change_in_production
 JWT_ACCESS_SECRET=your_jwt_access_secret_key_change_in_production
 JWT_REFRESH_SECRET=your_jwt_refresh_secret_key_change_in_production
 ACCESS_TOKEN_EXPIRES_IN=15m
 REFRESH_TOKEN_EXPIRES_IN=7d
-NODE_ENV=development
+
+BCRYPT_SALT_ROUNDS=10
+
 CLIENT_URL=http://localhost:5173
 
 # Optional: Real Google Gemini LLM Integration
 GEMINI_API_KEY=your_gemini_api_key_here
 GEMINI_MODEL=gemini-3.5-flash
+
+# Rate Limiting
+API_RATE_LIMIT_WINDOW_MS=900000
+API_RATE_LIMIT_MAX=200
+AUTH_RATE_LIMIT_WINDOW_MS=900000
+AUTH_RATE_LIMIT_MAX=20
+AI_RATE_LIMIT_WINDOW_MS=600000
+AI_RATE_LIMIT_MAX=15
 ```
 
 ### 4. Built-in Demo Accounts
