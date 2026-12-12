@@ -12,6 +12,7 @@ import EditQuiz from '../pages/CreateQuiz/EditQuiz';
 import AIQuizGenerator from '../pages/AIGenerator/AIQuizGenerator';
 import QuizResult from '../pages/Results/QuizResult';
 import Dashboard from '../pages/Dashboard/Dashboard';
+import Profile from '../pages/Profile/Profile';
 import AdminPanel from '../pages/Admin/AdminPanel';
 import SupportFAQ from '../pages/Static/SupportFAQ';
 import LegalPages from '../pages/Static/LegalPages';
@@ -71,6 +72,14 @@ export const AppRoutes = () => {
         element={
           <ProtectedRoute>
             <Dashboard />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/profile"
+        element={
+          <ProtectedRoute>
+            <Profile />
           </ProtectedRoute>
         }
       />
