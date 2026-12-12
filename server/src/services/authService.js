@@ -25,6 +25,15 @@ const memoryUsers = [
     password: hashPasswordSync(DEFAULT_DEMO_PASSWORD),
     role: 'student',
     avatar: '',
+    bio: 'Curious learner practicing Computer Science and Web Development.',
+    studentProfile: {
+      gradeOrBatch: 'B.Tech CSE - Semester 6',
+      rollNumber: 'STU-2026-101',
+      institution: 'QuizMaker Institute of Technology',
+      preferredSubjects: 'JavaScript, DBMS, Computer Networks',
+      learningGoals: 'Build strong full-stack fundamentals and score 90%+ in exams.',
+    },
+    teacherProfile: null,
     refreshToken: '',
     createdAt: new Date().toISOString(),
   },
@@ -35,6 +44,15 @@ const memoryUsers = [
     password: hashPasswordSync(DEFAULT_DEMO_PASSWORD),
     role: 'teacher',
     avatar: '',
+    bio: 'Senior Computer Science instructor focused on practical assessments.',
+    studentProfile: null,
+    teacherProfile: {
+      department: 'Computer Science & Engineering',
+      subjectExpertise: 'JavaScript, Data Structures, DBMS, General Knowledge',
+      qualification: 'M.Tech in Computer Science',
+      experienceYears: 6,
+      institution: 'QuizMaker Institute of Technology',
+    },
     refreshToken: '',
     createdAt: new Date().toISOString(),
   },
@@ -45,6 +63,15 @@ const memoryUsers = [
     password: hashPasswordSync(DEFAULT_DEMO_PASSWORD),
     role: 'admin',
     avatar: '',
+    bio: 'Platform administrator overseeing users, quizzes, and exam integrity.',
+    studentProfile: null,
+    teacherProfile: {
+      department: 'Platform Administration',
+      subjectExpertise: 'Academic Operations & Moderation',
+      qualification: 'System Administrator',
+      experienceYears: 8,
+      institution: 'QuizMaker HQ',
+    },
     refreshToken: '',
     createdAt: new Date().toISOString(),
   },
@@ -63,27 +90,52 @@ const pruneExpiredPkceCodes = () => {
   }
 };
 
-const sanitizeUser = (user) => ({
-  _id: user._id,
-  name: user.name,
-  email: user.email,
-  role: user.role || 'student',
-  avatar: user.avatar || '',
+const normalizeStudentProfile = (profile = {}) => ({
+  gradeOrBatch: String(profile?.gradeOrBatch || '').trim(),
+  rollNumber: String(profile?.rollNumber || '').trim(),
+  institution: String(profile?.institution || '').trim(),
+  preferredSubjects: String(profile?.preferredSubjects || '').trim(),
+  learningGoals: String(profile?.learningGoals || '').trim(),
 });
+
+const normalizeTeacherProfile = (profile = {}) => ({
+  department: String(profile?.department || '').trim(),
+  subjectExpertise: String(profile?.subjectExpertise || '').trim(),
+  qualification: String(profile?.qualification || '').trim(),
+  experienceYears: Math.max(0, Number(profile?.experienceYears) || 0),
+  institution: String(profile?.institution || '').trim(),
+});
+
+const sanitizeUser = (user) => {
+  const role = user.role || 'student';
+  const base = {
+    _id: user._id,
+    name: user.name,
+    email: user.email,
+    role,
+    avatar: user.avatar || '',
+    bio: user.bio || '',
+  };
+
+  if (role === 'student') {
+    base.studentProfile = normalizeStudentProfile(user.studentProfile || {});
+  } else {
+    base.teacherProfile = normalizeTeacherProfile(user.teacherProfile || {});
+  }
+
+  return base;
+};
 
 const findSafeUserById = async (id) => {
   const dbStatus = getDbStatus();
   if (dbStatus.isConnected) {
-    return await User.findById(id).select('-password -refreshToken');
+    const user = await User.findById(id).select('-password -refreshToken');
+    return user ? sanitizeUser(user) : null;
   }
 
   const user = memoryUsers.find((u) => String(u._id) === String(id));
   if (!user) return null;
-  const { password, refreshToken, ...safeUser } = user;
-  return {
-    ...safeUser,
-    role: safeUser.role || 'student',
-  };
+  return sanitizeUser(user);
 };
 
 const issueTokenPair = async (userRecord) => {
@@ -142,6 +194,9 @@ const registerUser = async ({ name, email, password, role = 'student' }) => {
     password: hashedPassword,
     role: assignedRole,
     avatar: '',
+    bio: '',
+    studentProfile: assignedRole === 'student' ? normalizeStudentProfile({}) : null,
+    teacherProfile: assignedRole !== 'student' ? normalizeTeacherProfile({}) : null,
     refreshToken: '',
     createdAt: new Date().toISOString(),
   };
@@ -295,6 +350,68 @@ const logoutUser = async (incomingRefreshToken) => {
   }
 };
 
+const applyProfileUpdates = (targetUser, updates = {}) => {
+  if (updates.name !== undefined) {
+    const trimmedName = String(updates.name).trim();
+    if (!trimmedName) {
+      throw new AppError('Name cannot be empty', 400);
+    }
+    targetUser.name = trimmedName;
+  }
+
+  if (updates.bio !== undefined) {
+    targetUser.bio = String(updates.bio).trim().slice(0, 500);
+  }
+
+  if (updates.avatar !== undefined) {
+    targetUser.avatar = String(updates.avatar).trim();
+  }
+
+  const role = targetUser.role || 'student';
+  if (role === 'student') {
+    if (updates.teacherProfile !== undefined) {
+      throw new AppError('Students cannot modify teacher profile fields', 403);
+    }
+    if (updates.studentProfile && typeof updates.studentProfile === 'object') {
+      targetUser.studentProfile = normalizeStudentProfile({
+        ...(targetUser.studentProfile?.toObject?.() || targetUser.studentProfile || {}),
+        ...updates.studentProfile,
+      });
+    }
+  } else {
+    if (updates.studentProfile !== undefined) {
+      throw new AppError('Teachers/Admins cannot modify student-only profile fields', 403);
+    }
+    if (updates.teacherProfile && typeof updates.teacherProfile === 'object') {
+      targetUser.teacherProfile = normalizeTeacherProfile({
+        ...(targetUser.teacherProfile?.toObject?.() || targetUser.teacherProfile || {}),
+        ...updates.teacherProfile,
+      });
+    }
+  }
+};
+
+const updateUserProfile = async (userId, updates = {}) => {
+  const dbStatus = getDbStatus();
+
+  if (dbStatus.isConnected) {
+    const user = await User.findById(userId);
+    if (!user) {
+      throw new AppError('User not found', 404);
+    }
+    applyProfileUpdates(user, updates);
+    await user.save();
+    return sanitizeUser(user);
+  }
+
+  const user = memoryUsers.find((u) => String(u._id) === String(userId));
+  if (!user) {
+    throw new AppError('User not found', 404);
+  }
+  applyProfileUpdates(user, updates);
+  return sanitizeUser(user);
+};
+
 const seedDefaultUsers = async () => {
   const dbStatus = getDbStatus();
   if (!dbStatus.isConnected) return;
@@ -309,6 +426,9 @@ const seedDefaultUsers = async () => {
           password: DEFAULT_DEMO_PASSWORD,
           role: u.role,
           avatar: u.avatar,
+          bio: u.bio,
+          studentProfile: u.studentProfile || undefined,
+          teacherProfile: u.teacherProfile || undefined,
         });
         console.log(`👤 Seeded ${u.role} account: ${u.email}`);
       }
@@ -327,5 +447,6 @@ module.exports = {
   exchangePkceCode,
   refreshAuthTokens,
   logoutUser,
+  updateUserProfile,
   seedDefaultUsers,
 };

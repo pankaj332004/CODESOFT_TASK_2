@@ -11,6 +11,10 @@ const cacheUserProfile = (user) => {
         name: user.name,
         email: user.email,
         role: user.role || 'student',
+        avatar: user.avatar || '',
+        bio: user.bio || '',
+        ...(user.studentProfile ? { studentProfile: user.studentProfile } : {}),
+        ...(user.teacherProfile ? { teacherProfile: user.teacherProfile } : {}),
       })
     );
   }
@@ -55,6 +59,15 @@ export const authService = {
 
   async getProfile() {
     const data = await apiClient('/auth/profile');
+    cacheUserProfile(data);
+    return data;
+  },
+
+  async updateProfile(profileData) {
+    const data = await apiClient('/auth/profile', {
+      method: 'PUT',
+      body: JSON.stringify(profileData),
+    });
     cacheUserProfile(data);
     return data;
   },

@@ -297,6 +297,12 @@ export const Dashboard = () => {
         </div>
 
         <div className="dash-banner-actions">
+          <Button
+            variant="outline"
+            onClick={() => navigate('/profile')}
+          >
+            My Profile
+          </Button>
           {isAdmin && (
             <Button
               variant="secondary"

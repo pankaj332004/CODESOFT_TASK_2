@@ -24,12 +24,7 @@ export const AuthProvider = ({ children }) => {
     setLoading(true);
     try {
       const data = await authService.login({ email, password });
-      setUser({
-        _id: data._id,
-        name: data.name,
-        email: data.email,
-        role: data.role || 'student',
-      });
+      setUser(data);
       return data;
     } finally {
       setLoading(false);
@@ -40,16 +35,17 @@ export const AuthProvider = ({ children }) => {
     setLoading(true);
     try {
       const data = await authService.register({ name, email, password, role });
-      setUser({
-        _id: data._id,
-        name: data.name,
-        email: data.email,
-        role: data.role || 'student',
-      });
+      setUser(data);
       return data;
     } finally {
       setLoading(false);
     }
+  };
+
+  const updateProfile = async (profileData) => {
+    const updatedUser = await authService.updateProfile(profileData);
+    setUser(updatedUser);
+    return updatedUser;
   };
 
   const logout = async () => {
@@ -88,6 +84,7 @@ export const AuthProvider = ({ children }) => {
         loading,
         login,
         register,
+        updateProfile,
         logout,
         guestLogin,
       }}

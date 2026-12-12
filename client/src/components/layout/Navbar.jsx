@@ -59,6 +59,16 @@ export const Navbar = () => {
               </NavLink>
             </>
           )}
+          {isAuthenticated && (
+            <NavLink
+              to="/profile"
+              className={({ isActive }) =>
+                `qm-nav-link ${isActive ? 'active' : ''}`
+              }
+            >
+              Profile
+            </NavLink>
+          )}
           {isAdmin && (
             <NavLink
               to="/admin"

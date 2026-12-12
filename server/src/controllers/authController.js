@@ -6,6 +6,7 @@ const {
   exchangePkceCode,
   refreshAuthTokens,
   logoutUser,
+  updateUserProfile,
 } = require('../services/authService');
 const { setAuthCookies, clearAuthCookies } = require('../utils/cookieUtils');
 
@@ -124,6 +125,25 @@ const getProfile = async (req, res, next) => {
   }
 };
 
+// @desc Update current user's role-specific profile
+// @route PUT /api/auth/profile (and PATCH /api/auth/profile)
+const updateProfile = async (req, res, next) => {
+  try {
+    if (!req.user) {
+      return next(new AppError('Not authorized', 401));
+    }
+
+    const updatedUser = await updateUserProfile(req.user._id, req.body);
+    return successResponse(res, {
+      statusCode: 200,
+      message: 'Profile updated successfully',
+      data: updatedUser,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   register,
   login,
@@ -131,5 +151,6 @@ module.exports = {
   refresh,
   logout,
   getProfile,
+  updateProfile,
   getMe: getProfile,
 };
