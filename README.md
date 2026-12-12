@@ -86,6 +86,16 @@ Unlike conventional quiz apps that function merely as basic multiple-choice surv
 - **Native SVG Trajectory:** Hand-crafted cubic Bezier curve tracking historical scores over time with dynamic Y-axis tick marks—zero charting library bloat.
 - **Automated Gap Analysis:** Aggregates attempt history to detect the user's lowest-scoring subject and presents an **"Analyze & Improve"** banner for targeted practice.
 
+### 7. 🔐 PKCE Login, HttpOnly Cookie Auth & Role-Based Access Control (RBAC)
+- **Mandatory PKCE (`S256`) Login Flow:** Login always follows the 2-step RFC 7636 PKCE handshake — `POST /api/auth/login` verifies credentials + SHA-256 `codeChallenge` and issues a single-use 60s `code`, which `POST /api/auth/pkce/token` exchanges with `codeVerifier` before issuing cookies.
+- **`HttpOnly` Cookie Sessions:** Short-lived `accessToken` (15m) and rotating `refreshToken` (7d) JWTs are stored strictly in `HttpOnly` cookies (never in `localStorage`) with silent refresh on `401`.
+- **Strong Password Policy & Bcrypt Hashing:** Registration enforces 6+ characters, 1 uppercase, 1 lowercase, 1 number, and 1 special character; all passwords (including seeded accounts) are stored as salted `bcryptjs` hashes.
+- **3 Distinct Roles & Dedicated Profiles:**
+  - **Student (`student`):** Take quizzes, track learning progress, and manage `studentProfile` fields (batch/grade, roll ID, institution, preferred subjects, learning goals) at `/profile`.
+  - **Teacher (`teacher`):** Create quizzes, generate AI quizzes, manage own quizzes & gradebooks, and edit `teacherProfile` fields (department, expertise, qualification, experience, institution) at `/profile`.
+  - **Admin (`admin`):** Full platform console at `/admin` to manage user roles, delete accounts (with self-protection), moderate all quizzes/gradebooks, and inspect recent submissions.
+- **Standardized Backend Envelope:** Centralized `AppError`, `successResponse`, `errorHandler` middleware, and startup `verifyJwtEnv()` credential checks.
+
 ---
 
 ## 📸 Visual Tour & Application Screenshots
@@ -138,37 +148,42 @@ Unlike conventional quiz apps that function merely as basic multiple-choice surv
 graph TB
     subgraph ClientLayer ["Client Layer (React 18 + Vite)"]
         UI["Custom Design System (index.css)"]
-        Router["AppRoutes (Protected & Public)"]
-        AuthCtx["AuthContext (JWT & User state)"]
+        Router["AppRoutes (Role-Guarded & Public)"]
+        AuthCtx["AuthContext (PKCE + Cookie Session State)"]
         QuizCtx["QuizContext (Quiz runner & state)"]
         
         subgraph UIPages ["Pages & Views"]
             P_Home["Home Page"]
             P_Catalog["Quiz Listing & Details"]
             P_Arena["TakeQuiz Arena (Exam & Practice)"]
-            P_AI["AI Quiz Generator"]
-            P_Dash["Student Dashboard"]
-            P_Create["Create / Edit Quiz"]
+            P_AI["AI Quiz Generator (Teacher/Admin)"]
+            P_Dash["Role-Aware Dashboard"]
+            P_Prof["Student / Teacher Profile (/profile)"]
+            P_Admin["Admin Panel (/admin)"]
+            P_Create["Create / Edit Quiz (Teacher/Admin)"]
             P_Grade["Classroom Gradebook Modal"]
         end
     end
 
     subgraph ServerLayer ["Backend API Layer (Node.js + Express)"]
-        ExpressApp["Express App (Port 5000)"]
-        AuthMid["JWT Auth Middleware (protect / optionalAuth)"]
+        ExpressApp["Express App (Port 5000 + Cookie Parser)"]
+        AuthMid["Cookie JWT & RBAC Middleware (protect / authorizeRoles)"]
+        ErrMid["AppError & Centralized errorHandler"]
         
         subgraph APIRoutes ["REST Endpoints"]
-            R_Auth["/api/auth (Login, Register, Me)"]
-            R_Quiz["/api/quizzes (CRUD, Whitelist Filter, Gradebook)"]
-            R_Result["/api/results (Submit, Window Validation, Leaderboard)"]
+            R_Auth["/api/auth (PKCE Login, Register, Profile, Refresh, Logout)"]
+            R_Quiz["/api/quizzes (CRUD, Whitelist Filter, Teacher/Admin Guard)"]
+            R_Result["/api/results (Submit, Window Validation, Gradebook)"]
             R_AI["/api/ai-quizzes (Multimodal Gemini Generation)"]
+            R_Admin["/api/admin (Users, Roles & Platform Moderation)"]
         end
 
         subgraph Services ["Service Domain Layer"]
             S_Quiz["quizService.js (Filter assigned, compute status)"]
             S_Result["resultService.js (Enforce 0 marks on expiration)"]
             S_AI["aiQuizService.js (Gemini SDK & Fallback)"]
-            S_Auth["authService.js (Bcrypt & JWT signing)"]
+            S_Auth["authService.js (Bcrypt, PKCE, Refresh & Profiles)"]
+            S_Admin["adminService.js (User Roles & Overview)"]
         end
     end
 
@@ -193,6 +208,8 @@ graph TB
     R_Quiz --> S_Quiz
     R_Result --> S_Result
     R_AI --> S_AI
+    R_Admin --> S_Admin
+    APIRoutes --> ErrMid
 
     S_Quiz -->|Primary| Atlas
     S_Quiz -->|Offline Failover| MemStore
@@ -294,14 +311,17 @@ online-quiz-maker/
 │   │   │   └── QuizContext.jsx             # Active quiz runner & submission state
 │   │   ├── hooks/useQuiz.js                # Quiz state management hook
 │   │   ├── pages/
+│   │   │   ├── Admin/AdminPanel.jsx        # Admin console (users, roles, moderation)
 │   │   │   ├── AIGenerator/AIQuizGenerator.jsx # Gemini multimodal quiz creation
-│   │   │   ├── Auth/                       # Login & Register pages
+│   │   │   ├── Auth/                       # Login (PKCE + demos) & Register (role + policy)
 │   │   │   ├── CreateQuiz/                 # Manual quiz authoring & edit
-│   │   │   ├── Dashboard/Dashboard.jsx     # Learning stats & assigned exams
+│   │   │   ├── Dashboard/Dashboard.jsx     # Role-aware learning & authoring hub
 │   │   │   ├── Home/Home.jsx               # Hero landing page & features
+│   │   │   ├── Profile/Profile.jsx         # Student & Teacher dedicated profile editor
 │   │   │   ├── Quizzes/TakeQuiz.jsx        # Dual-mode interactive arena
 │   │   │   └── Results/QuizResult.jsx      # Score card & concept review
-│   │   ├── services/                       # API client services
+│   │   ├── services/                       # Cookie-credentialed API clients (+ auto-refresh)
+│   │   ├── utils/pkce.js                   # Web Crypto PKCE S256 verifier/challenge
 │   │   ├── App.jsx                         # Main React application shell
 │   │   └── index.css                       # Comprehensive modern CSS design system
 │   ├── package.json
@@ -309,25 +329,38 @@ online-quiz-maker/
 │
 ├── server/                                 # Node.js + Express Backend API
 │   ├── src/
-│   │   ├── config/db.js                    # MongoDB Atlas & in-memory fallback
+│   │   ├── config/
+│   │   │   ├── db.js                       # MongoDB Atlas & in-memory fallback
+│   │   │   └── envCheck.js                 # Startup JWT credential verification
 │   │   ├── controllers/
+│   │   │   ├── adminController.js          # Admin user/role & overview handlers
 │   │   │   ├── aiQuizController.js         # Gemini AI quiz generation controller
-│   │   │   ├── authController.js           # JWT authentication controller
+│   │   │   ├── authController.js           # PKCE, cookies, profile & refresh controller
 │   │   │   ├── quizController.js           # Quiz CRUD, whitelist & scheduling
 │   │   │   └── resultController.js         # Quiz submission & gradebook controller
 │   │   ├── middleware/
-│   │   │   ├── authMiddleware.js           # JWT protect & optionalAuth
-│   │   │   └── errorMiddleware.js          # Centralized error handler
+│   │   │   ├── authMiddleware.js           # Cookie/Bearer protect, optionalAuth & authorizeRoles
+│   │   │   ├── cookieMiddleware.js         # Zero-dependency Cookie header parser
+│   │   │   ├── errorMiddleware.js          # Centralized AppError normalization handler
+│   │   │   └── notFoundMiddleware.js       # 404 AppError forwarder
 │   │   ├── models/
 │   │   │   ├── Quiz.js                     # Quiz schema (schedule, assignedEmails)
 │   │   │   ├── Result.js                   # Result schema (isExpired, scores)
-│   │   │   └── User.js                     # User account schema
-│   │   ├── routes/                         # Express API routes
+│   │   │   └── User.js                     # User schema (role, studentProfile, teacherProfile)
+│   │   ├── routes/                         # Express API routes (auth, quizzes, results, ai, admin)
 │   │   ├── services/
+│   │   │   ├── adminService.js             # Admin stats, role updates & moderation
 │   │   │   ├── aiQuizService.js            # Gemini API & candidate model loop
+│   │   │   ├── authService.js              # Bcrypt, PKCE codes, refresh rotation & profiles
 │   │   │   ├── quizService.js              # Business logic & access filtering
 │   │   │   └── resultService.js            # Score & expired submission logic
-│   │   ├── utils/quizPrompt.js             # Pedagogical prompts & heuristic engine
+│   │   ├── utils/
+│   │   │   ├── AppError.js                 # Operational error class
+│   │   │   ├── cookieUtils.js              # HttpOnly accessToken & refreshToken cookies
+│   │   │   ├── generateToken.js            # JWT access & refresh signing/verification
+│   │   │   ├── passwordUtils.js            # Bcrypt hashing & strength validator
+│   │   │   ├── quizPrompt.js               # Pedagogical prompts & heuristic engine
+│   │   │   └── successResponse.js          # Standardized { success, message, data } envelope
 │   │   ├── app.js                          # Express app configuration
 │   │   └── server.js                       # Server entry point
 │   ├── .env.example                        # Template for environment configuration
@@ -344,19 +377,30 @@ online-quiz-maker/
 
 | Method | Endpoint | Description | Access |
 | :--- | :--- | :--- | :--- |
-| `POST` | `/api/auth/register` | Register a new user | Public |
-| `POST` | `/api/auth/login` | Authenticate & receive JWT token | Public |
-| `GET` | `/api/auth/me` | Fetch authenticated user profile | Private |
-| `GET` | `/api/quizzes` | List accessible quizzes (filters assigned quizzes) | Public / Optional |
+| `GET` | `/api/health` | API health & active database mode check | Public |
+| `POST` | `/api/auth/register` | Register (`student`/`teacher`), enforce password policy & set HttpOnly cookies | Public |
+| `POST` | `/api/auth/login` | PKCE Step 1 (`POST /api/auth/pkce/authorize`): verify credentials + `S256` challenge, return single-use `code` | Public |
+| `POST` | `/api/auth/pkce/token` | PKCE Step 2: verify `code` + `codeVerifier` & set `accessToken` + `refreshToken` HttpOnly cookies | Public |
+| `POST` | `/api/auth/refresh` | Rotate `accessToken` & `refreshToken` HttpOnly cookies | Cookie (`refreshToken`) |
+| `POST` | `/api/auth/logout` | Revoke refresh token & clear auth cookies | Public / Cookie |
+| `GET` | `/api/auth/profile` | Fetch authenticated user's role-specific profile (alias: `/api/auth/me`) | Private |
+| `PUT` / `PATCH` | `/api/auth/profile` | Update own `studentProfile` or `teacherProfile` fields | Private |
+| `GET` | `/api/quizzes` | List accessible quizzes (filters assigned quizzes; Admin sees all) | Public / Optional |
 | `GET` | `/api/quizzes/:id` | Fetch quiz details & schedule metadata | Public / Optional |
-| `POST` | `/api/quizzes` | Create quiz with schedule window & whitelist | Private |
-| `PUT` | `/api/quizzes/:id` | Update an authored quiz | Private (Author) |
-| `DELETE` | `/api/quizzes/:id` | Delete an authored quiz | Private (Author) |
-| `GET` | `/api/quizzes/:id/gradebook` | Fetch student grades roster & question breakdown | Private (Author) |
-| `POST` | `/api/results` | Submit quiz attempt (enforces 0 on expired window) | Private |
+| `POST` | `/api/quizzes` | Create quiz with schedule window & whitelist | Teacher / Admin |
+| `PUT` | `/api/quizzes/:id` | Update an authored quiz (Admin can edit any) | Teacher (Owner) / Admin |
+| `DELETE` | `/api/quizzes/:id` | Delete an authored quiz (Admin can delete any) | Teacher (Owner) / Admin |
+| `POST` | `/api/quizzes/:id/verify-passcode` | Verify exam passcode for restricted quiz | Public |
+| `POST` | `/api/results` | Submit quiz attempt (enforces 0 on expired window) | Public / Optional |
 | `GET` | `/api/results/my-results` | Retrieve personal attempt history | Private |
-| `GET` | `/api/results/:id` | Fetch specific result breakdown | Private |
-| `POST` | `/api/ai-quizzes/generate` | Generate quiz via Gemini 3.5 Flash (topic/text/image) | Public / Private |
+| `GET` | `/api/results/quiz/:quizId/gradebook` | Fetch student grades roster & question breakdown | Teacher (Owner) / Admin |
+| `GET` | `/api/results/:id` | Fetch specific result breakdown | Public |
+| `POST` | `/api/ai-quizzes/generate` | Generate quiz via Gemini (topic/text/image) with heuristic fallback | Teacher / Admin |
+| `GET` | `/api/admin/overview` | Platform stats (users by role, quizzes, attempts) & recent submissions | Admin |
+| `GET` | `/api/admin/users` | List all registered users | Admin |
+| `PATCH` | `/api/admin/users/:id/role` | Update a user's role (`student` / `teacher` / `admin`) | Admin |
+| `DELETE` | `/api/admin/users/:id` | Delete a user account (self-deletion blocked) | Admin |
+| `GET` | `/api/admin/quizzes` | List all public & private quizzes for moderation | Admin |
 
 ---
 
@@ -390,7 +434,11 @@ Edit `server/.env`:
 ```env
 PORT=5000
 MONGODB_URI=mongodb+srv://<username>:<password>@cluster0.mongodb.net/quiz_maker?retryWrites=true&w=majority
-JWT_SECRET=your_jwt_secret_key_here
+JWT_SECRET=your_jwt_secret_key_change_in_production
+JWT_ACCESS_SECRET=your_jwt_access_secret_key_change_in_production
+JWT_REFRESH_SECRET=your_jwt_refresh_secret_key_change_in_production
+ACCESS_TOKEN_EXPIRES_IN=15m
+REFRESH_TOKEN_EXPIRES_IN=7d
 NODE_ENV=development
 CLIENT_URL=http://localhost:5173
 
@@ -399,7 +447,14 @@ GEMINI_API_KEY=your_gemini_api_key_here
 GEMINI_MODEL=gemini-3.5-flash
 ```
 
-### 4. Run the Application
+### 4. Built-in Demo Accounts
+| Role | Email | Password | Capabilities |
+| :--- | :--- | :--- | :--- |
+| **Student** | `demo@quizmaker.com` | `password123` | Browse/take quizzes, learning hub, edit `studentProfile` at `/profile` |
+| **Teacher** | `priya@quizmaker.com` | `password123` | Create/AI-generate quizzes, view gradebooks, edit `teacherProfile` at `/profile` |
+| **Admin** | `admin@quizmaker.com` | `password123` | Full `/admin` panel (user roles, quiz moderation, submissions) |
+
+### 5. Run the Application
 
 Start both the backend server and frontend client concurrently with a single command:
 ```bash
