@@ -14,6 +14,7 @@ export const Register = () => {
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [role, setRole] = useState('student');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
@@ -41,8 +42,8 @@ export const Register = () => {
     setLoading(true);
 
     try {
-      await register(name, email, password);
-      navigate('/quizzes', { replace: true });
+      await register(name, email, password, role);
+      navigate('/dashboard', { replace: true });
     } catch (err) {
       setError(err.message || 'Registration failed');
     } finally {
@@ -90,6 +91,17 @@ export const Register = () => {
               icon={<Mail size={18} />}
               required
             />
+
+            <Input
+              as="select"
+              label="Account Role"
+              id="register-role"
+              value={role}
+              onChange={(e) => setRole(e.target.value)}
+            >
+              <option value="student">Student (Take Quizzes & Track Progress)</option>
+              <option value="teacher">Teacher (Create Quizzes, AI Gen & Gradebooks)</option>
+            </Input>
 
             <Input
               label="Password"

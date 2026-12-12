@@ -25,6 +25,16 @@ const userSchema = new mongoose.Schema(
       type: String,
       default: '',
     },
+    role: {
+      type: String,
+      enum: ['student', 'teacher', 'admin'],
+      default: 'student',
+    },
+    refreshToken: {
+      type: String,
+      default: '',
+      select: false,
+    },
   },
   {
     timestamps: true,

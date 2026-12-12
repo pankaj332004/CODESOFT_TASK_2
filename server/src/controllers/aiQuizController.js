@@ -1,9 +1,11 @@
+const AppError = require('../utils/AppError');
+const successResponse = require('../utils/successResponse');
 const aiQuizService = require('../services/aiQuizService');
 
 /**
  * @desc   Generate a quiz using AI (from Topic, Text, or Image)
  * @route  POST /api/ai-quizzes/generate
- * @access Public / Protected
+ * @access Teacher / Admin
  */
 exports.generateQuiz = async (req, res, next) => {
   try {
@@ -18,26 +20,16 @@ exports.generateQuiz = async (req, res, next) => {
       includeExplanations = true,
     } = req.body;
 
-    // Validation
     if (sourceType === 'topic' && !topic.trim()) {
-      return res.status(400).json({
-        success: false,
-        message: 'Please provide a topic for quiz generation',
-      });
+      return next(new AppError('Please provide a topic for quiz generation', 400));
     }
 
     if (sourceType === 'text' && !content.trim()) {
-      return res.status(400).json({
-        success: false,
-        message: 'Please paste your study material or text content',
-      });
+      return next(new AppError('Please paste your study material or text content', 400));
     }
 
     if (sourceType === 'image' && !image) {
-      return res.status(400).json({
-        success: false,
-        message: 'Please upload or provide an image for vision-based quiz generation',
-      });
+      return next(new AppError('Please upload or provide an image for vision-based quiz generation', 400));
     }
 
     const quiz = await aiQuizService.generateQuiz({
@@ -51,8 +43,9 @@ exports.generateQuiz = async (req, res, next) => {
       includeExplanations,
     });
 
-    res.status(200).json({
-      success: true,
+    return successResponse(res, {
+      statusCode: 200,
+      message: 'AI quiz generated successfully',
       data: quiz,
     });
   } catch (error) {

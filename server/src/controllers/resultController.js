@@ -1,3 +1,5 @@
+const AppError = require('../utils/AppError');
+const successResponse = require('../utils/successResponse');
 const {
   submitQuizResult,
   getResultById,
@@ -20,7 +22,7 @@ const submitResult = async (req, res, next) => {
     } = req.body;
 
     if (!quizId) {
-      return res.status(400).json({ message: 'Quiz ID is required' });
+      return next(new AppError('Quiz ID is required', 400));
     }
 
     const result = await submitQuizResult({
@@ -34,7 +36,11 @@ const submitResult = async (req, res, next) => {
       zeroMarks: Boolean(zeroMarks),
     });
 
-    res.status(201).json(result);
+    return successResponse(res, {
+      statusCode: 201,
+      message: 'Quiz result submitted successfully',
+      data: result,
+    });
   } catch (error) {
     next(error);
   }
@@ -46,9 +52,13 @@ const getResult = async (req, res, next) => {
   try {
     const result = await getResultById(req.params.id);
     if (!result) {
-      return res.status(404).json({ message: 'Result not found' });
+      return next(new AppError('Result not found', 404));
     }
-    res.json(result);
+    return successResponse(res, {
+      statusCode: 200,
+      message: 'Result fetched successfully',
+      data: result,
+    });
   } catch (error) {
     next(error);
   }
@@ -60,21 +70,33 @@ const getMyResults = async (req, res, next) => {
   try {
     const userId = req.user ? req.user._id : null;
     if (!userId) {
-      return res.json([]);
+      return successResponse(res, {
+        statusCode: 200,
+        message: 'Results fetched successfully',
+        data: [],
+      });
     }
     const results = await getUserResults(userId);
-    res.json(results);
+    return successResponse(res, {
+      statusCode: 200,
+      message: 'Results fetched successfully',
+      data: results,
+    });
   } catch (error) {
     next(error);
   }
 };
 
-// @desc Get student gradebook and submissions for a quiz (Creator Only)
+// @desc Get student gradebook and submissions for a quiz (Creator or Admin Only)
 // @route GET /api/results/quiz/:quizId/gradebook
 const getGradebook = async (req, res, next) => {
   try {
     const gradebook = await getQuizGradebook(req.params.quizId, req.user);
-    res.json(gradebook);
+    return successResponse(res, {
+      statusCode: 200,
+      message: 'Gradebook fetched successfully',
+      data: gradebook,
+    });
   } catch (error) {
     next(error);
   }

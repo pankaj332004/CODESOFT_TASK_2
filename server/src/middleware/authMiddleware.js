@@ -1,76 +1,76 @@
-const jwt = require('jsonwebtoken');
-const User = require('../models/User');
-const { getDbStatus } = require('../config/db');
-const { memoryUsers } = require('../services/authService');
+const AppError = require('../utils/AppError');
+const { verifyAccessToken } = require('../utils/generateToken');
+const { findSafeUserById } = require('../services/authService');
 
-const protect = async (req, res, next) => {
-  let token;
-
-  if (
-    req.headers.authorization &&
-    req.headers.authorization.startsWith('Bearer')
-  ) {
-    try {
-      token = req.headers.authorization.split(' ')[1];
-      const decoded = jwt.verify(
-        token,
-        process.env.JWT_SECRET || 'supersecret_quizmaker_jwt_key_2026'
-      );
-
-      const dbStatus = getDbStatus();
-      if (dbStatus.isConnected) {
-        req.user = await User.findById(decoded.id).select('-password');
-      } else {
-        // Fallback store
-        const user = memoryUsers.find((u) => u._id === decoded.id);
-        if (user) {
-          const { password, ...safeUser } = user;
-          req.user = safeUser;
-        }
-      }
-
-      if (!req.user) {
-        return res.status(401).json({ message: 'User not found or token invalid' });
-      }
-
-      return next();
-    } catch (error) {
-      return res.status(401).json({ message: 'Not authorized, token failed' });
-    }
+const extractAccessToken = (req) => {
+  if (req.cookies && req.cookies.accessToken) {
+    return req.cookies.accessToken;
   }
 
+  if (req.headers.authorization && req.headers.authorization.startsWith('Bearer ')) {
+    return req.headers.authorization.split(' ')[1];
+  }
+
+  return null;
+};
+
+const protect = async (req, res, next) => {
+  const token = extractAccessToken(req);
+
   if (!token) {
-    return res.status(401).json({ message: 'Not authorized, no token provided' });
+    return next(new AppError('Not authorized, no access token provided', 401));
+  }
+
+  try {
+    const decoded = verifyAccessToken(token);
+    if (decoded.type && decoded.type !== 'access') {
+      return next(new AppError('Not authorized, invalid token type', 401));
+    }
+
+    req.user = await findSafeUserById(decoded.id);
+    if (!req.user) {
+      return next(new AppError('User not found or token invalid', 401));
+    }
+
+    return next();
+  } catch {
+    return next(new AppError('Not authorized, access token expired or invalid', 401));
   }
 };
 
 const optionalAuth = async (req, res, next) => {
-  if (
-    req.headers.authorization &&
-    req.headers.authorization.startsWith('Bearer')
-  ) {
-    try {
-      const token = req.headers.authorization.split(' ')[1];
-      const decoded = jwt.verify(
-        token,
-        process.env.JWT_SECRET || 'supersecret_quizmaker_jwt_key_2026'
-      );
+  const token = extractAccessToken(req);
 
-      const dbStatus = getDbStatus();
-      if (dbStatus.isConnected) {
-        req.user = await User.findById(decoded.id).select('-password');
-      } else {
-        const user = memoryUsers.find((u) => u._id === decoded.id);
-        if (user) {
-          const { password, ...safeUser } = user;
-          req.user = safeUser;
-        }
+  if (token) {
+    try {
+      const decoded = verifyAccessToken(token);
+      if (!decoded.type || decoded.type === 'access') {
+        req.user = await findSafeUserById(decoded.id);
       }
-    } catch (e) {
-      // Ignore invalid token for optional auth
+    } catch {
+      // Ignore expired or invalid token for optional auth
     }
   }
+
   next();
 };
 
-module.exports = { protect, optionalAuth };
+/**
+ * Role-based authorization middleware (e.g. authorizeRoles('teacher', 'admin'))
+ */
+const authorizeRoles = (...allowedRoles) => (req, res, next) => {
+  if (!req.user) {
+    return next(new AppError('Not authorized, please login', 401));
+  }
+
+  const userRole = req.user.role || 'student';
+  if (!allowedRoles.includes(userRole)) {
+    return next(
+      new AppError(`Access denied: requires ${allowedRoles.join(' or ')} role`, 403)
+    );
+  }
+
+  return next();
+};
+
+module.exports = { protect, optionalAuth, authorizeRoles };

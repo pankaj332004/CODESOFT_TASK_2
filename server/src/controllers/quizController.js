@@ -1,3 +1,5 @@
+const AppError = require('../utils/AppError');
+const successResponse = require('../utils/successResponse');
 const {
   getAllQuizzes,
   getQuizById,
@@ -12,7 +14,11 @@ const getQuizzes = async (req, res, next) => {
   try {
     const { search, category } = req.query;
     const quizzes = await getAllQuizzes({ search, category, user: req.user });
-    res.json(quizzes);
+    return successResponse(res, {
+      statusCode: 200,
+      message: 'Quizzes fetched successfully',
+      data: quizzes,
+    });
   } catch (error) {
     next(error);
   }
@@ -24,9 +30,13 @@ const getQuiz = async (req, res, next) => {
   try {
     const quiz = await getQuizById(req.params.id, req.user);
     if (!quiz) {
-      return res.status(404).json({ message: 'Quiz not found' });
+      return next(new AppError('Quiz not found', 404));
     }
-    res.json(quiz);
+    return successResponse(res, {
+      statusCode: 200,
+      message: 'Quiz fetched successfully',
+      data: quiz,
+    });
   } catch (error) {
     next(error);
   }
@@ -52,15 +62,13 @@ const createNewQuiz = async (req, res, next) => {
     } = req.body;
 
     if (!title || !questions || !Array.isArray(questions) || questions.length === 0) {
-      return res.status(400).json({ message: 'Title and at least one question are required' });
+      return next(new AppError('Title and at least one question are required', 400));
     }
 
-    // Normalize difficulty enum (Easy, Medium, Hard)
     const normalizedDifficulty = difficulty
       ? difficulty.charAt(0).toUpperCase() + difficulty.slice(1).toLowerCase()
       : 'Medium';
 
-    // Normalize questions to support both questionText and question property
     const formattedQuestions = questions.map((q) => ({
       questionText: q.questionText || q.question || '',
       options: q.options || [],
@@ -70,7 +78,6 @@ const createNewQuiz = async (req, res, next) => {
       concept: q.concept || '',
     }));
 
-    // Process assigned emails
     const cleanAssignedEmails = Array.isArray(assignedEmails)
       ? assignedEmails.map((e) => String(e).trim().toLowerCase()).filter(Boolean)
       : typeof assignedEmails === 'string'
@@ -97,7 +104,11 @@ const createNewQuiz = async (req, res, next) => {
       req.user
     );
 
-    res.status(201).json(quiz);
+    return successResponse(res, {
+      statusCode: 201,
+      message: 'Quiz created successfully',
+      data: quiz,
+    });
   } catch (error) {
     next(error);
   }
@@ -109,9 +120,13 @@ const updateExistingQuiz = async (req, res, next) => {
   try {
     const quiz = await updateQuiz(req.params.id, req.body, req.user);
     if (!quiz) {
-      return res.status(404).json({ message: 'Quiz not found' });
+      return next(new AppError('Quiz not found', 404));
     }
-    res.json(quiz);
+    return successResponse(res, {
+      statusCode: 200,
+      message: 'Quiz updated successfully',
+      data: quiz,
+    });
   } catch (error) {
     next(error);
   }
@@ -123,9 +138,13 @@ const deleteExistingQuiz = async (req, res, next) => {
   try {
     const success = await deleteQuiz(req.params.id, req.user);
     if (!success) {
-      return res.status(404).json({ message: 'Quiz not found' });
+      return next(new AppError('Quiz not found', 404));
     }
-    res.json({ message: 'Quiz removed successfully' });
+    return successResponse(res, {
+      statusCode: 200,
+      message: 'Quiz removed successfully',
+      data: null,
+    });
   } catch (error) {
     next(error);
   }
@@ -138,19 +157,27 @@ const verifyPasscode = async (req, res, next) => {
     const { passcode } = req.body;
     const quiz = await getQuizById(req.params.id);
     if (!quiz) {
-      return res.status(404).json({ message: 'Quiz not found' });
+      return next(new AppError('Quiz not found', 404));
     }
 
     if (!quiz.accessCode || quiz.accessCode.trim() === '') {
-      return res.json({ required: false, valid: true, message: 'Open quiz, no passcode required.' });
+      return successResponse(res, {
+        statusCode: 200,
+        message: 'Open quiz, no passcode required.',
+        data: { required: false, valid: true },
+      });
     }
 
     const isMatch = String(passcode || '').trim().toLowerCase() === quiz.accessCode.trim().toLowerCase();
     if (!isMatch) {
-      return res.status(401).json({ required: true, valid: false, message: 'Invalid exam passcode.' });
+      return next(new AppError('Invalid exam passcode.', 401, { required: true, valid: false }));
     }
 
-    res.json({ required: true, valid: true, message: 'Access granted.' });
+    return successResponse(res, {
+      statusCode: 200,
+      message: 'Access granted.',
+      data: { required: true, valid: true },
+    });
   } catch (error) {
     next(error);
   }

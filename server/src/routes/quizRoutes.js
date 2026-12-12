@@ -8,17 +8,17 @@ const {
   deleteExistingQuiz,
   verifyPasscode,
 } = require('../controllers/quizController');
-const { protect, optionalAuth } = require('../middleware/authMiddleware');
+const { protect, optionalAuth, authorizeRoles } = require('../middleware/authMiddleware');
 
 router.route('/')
   .get(optionalAuth, getQuizzes)
-  .post(optionalAuth, createNewQuiz);
+  .post(protect, authorizeRoles('teacher', 'admin'), createNewQuiz);
 
 router.post('/:id/verify-passcode', verifyPasscode);
 
 router.route('/:id')
   .get(optionalAuth, getQuiz)
-  .put(optionalAuth, updateExistingQuiz)
-  .delete(optionalAuth, deleteExistingQuiz);
+  .put(protect, authorizeRoles('teacher', 'admin'), updateExistingQuiz)
+  .delete(protect, authorizeRoles('teacher', 'admin'), deleteExistingQuiz);
 
 module.exports = router;

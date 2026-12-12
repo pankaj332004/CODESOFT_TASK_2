@@ -1,6 +1,20 @@
 import apiClient from './api';
 import { STORAGE_KEYS } from '../utils/constants';
 
+const cacheUserProfile = (user) => {
+  if (user && user._id) {
+    localStorage.setItem(
+      STORAGE_KEYS.USER_DATA,
+      JSON.stringify({
+        _id: user._id,
+        name: user.name,
+        email: user.email,
+        role: user.role || 'student',
+      })
+    );
+  }
+};
+
 export const authService = {
   async login(credentials) {
     const data = await apiClient('/auth/login', {
@@ -8,13 +22,7 @@ export const authService = {
       body: JSON.stringify(credentials),
     });
 
-    if (data.token) {
-      localStorage.setItem(STORAGE_KEYS.AUTH_TOKEN, data.token);
-      localStorage.setItem(
-        STORAGE_KEYS.USER_DATA,
-        JSON.stringify({ _id: data._id, name: data.name, email: data.email })
-      );
-    }
+    cacheUserProfile(data);
     return data;
   },
 
@@ -24,23 +32,32 @@ export const authService = {
       body: JSON.stringify(userInfo),
     });
 
-    if (data.token) {
-      localStorage.setItem(STORAGE_KEYS.AUTH_TOKEN, data.token);
-      localStorage.setItem(
-        STORAGE_KEYS.USER_DATA,
-        JSON.stringify({ _id: data._id, name: data.name, email: data.email })
-      );
-    }
+    cacheUserProfile(data);
+    return data;
+  },
+
+  async getProfile() {
+    const data = await apiClient('/auth/profile');
+    cacheUserProfile(data);
     return data;
   },
 
   async getMe() {
-    return await apiClient('/auth/me');
+    return await this.getProfile();
   },
 
-  logout() {
-    localStorage.removeItem(STORAGE_KEYS.AUTH_TOKEN);
-    localStorage.removeItem(STORAGE_KEYS.USER_DATA);
+  async refreshToken() {
+    return await apiClient('/auth/refresh', { method: 'POST' });
+  },
+
+  async logout() {
+    try {
+      await apiClient('/auth/logout', { method: 'POST' });
+    } catch {
+      // Clear local user cache even if server logout call fails
+    } finally {
+      localStorage.removeItem(STORAGE_KEYS.USER_DATA);
+    }
   },
 
   getStoredUser() {
@@ -50,10 +67,6 @@ export const authService = {
     } catch {
       return null;
     }
-  },
-
-  getStoredToken() {
-    return localStorage.getItem(STORAGE_KEYS.AUTH_TOKEN);
   },
 };
 

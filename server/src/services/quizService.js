@@ -1,4 +1,5 @@
 const Quiz = require('../models/Quiz');
+const AppError = require('../utils/AppError');
 const { getDbStatus } = require('../config/db');
 
 // Seed quizzes identical to the UI mockups
@@ -1111,7 +1112,22 @@ const getAllQuizzes = async ({ search = '', category = '', user = null } = {}) =
   const userIdStr = user?._id ? String(user._id) : '';
   const userName = user?.name ? user.name.trim() : '';
 
+  const isQuizOwner = (q, user) => {
+    if (!user) return false;
+    const uid = user._id ? String(user._id) : '';
+    const uname = user.name ? user.name.trim().toLowerCase() : '';
+    return Boolean(
+      (q.createdBy && String(q.createdBy) === uid) ||
+        (uname && q.creatorName && q.creatorName.toLowerCase() === uname)
+    );
+  };
+
   const filterQuizForUser = (q) => {
+    // Admins can view all quizzes across the platform
+    if (user?.role === 'admin') {
+      return true;
+    }
+
     const isPublic = q.isPublic !== false;
     const assignedEmails = (q.assignedEmails || []).map((e) => String(e).trim().toLowerCase());
     const hasAssignedList = assignedEmails.length > 0;
@@ -1124,10 +1140,7 @@ const getAllQuizzes = async ({ search = '', category = '', user = null } = {}) =
     // If restricted/assigned: only creator or specifically assigned user can see
     if (!user) return false;
 
-    const isCreator =
-      (q.createdBy && String(q.createdBy) === userIdStr) ||
-      (userName && q.creatorName && q.creatorName.toLowerCase() === userName.toLowerCase());
-
+    const isCreator = isQuizOwner(q, user);
     const isAssigned = userEmail && assignedEmails.includes(userEmail);
 
     return isCreator || isAssigned;
@@ -1214,6 +1227,7 @@ const getQuizById = async (id, user = null) => {
   const hasAssignedList = assignedEmails.length > 0;
   const isPublic = raw.isPublic !== false;
 
+  const isAdmin = user?.role === 'admin';
   const isCreator = Boolean(
     user &&
       ((raw.createdBy && String(raw.createdBy) === userIdStr) ||
@@ -1221,11 +1235,9 @@ const getQuizById = async (id, user = null) => {
   );
   const isAssignedToMe = Boolean(userEmail && assignedEmails.includes(userEmail));
 
-  // If private or assigned, enforce access authorization
-  if ((!isPublic || hasAssignedList) && !isCreator && !isAssignedToMe) {
-    const error = new Error('Access Restricted: You are not assigned to this private exam.');
-    error.status = 403;
-    throw error;
+  // If private or assigned, enforce access authorization (admins always allowed)
+  if ((!isPublic || hasAssignedList) && !isAdmin && !isCreator && !isAssignedToMe) {
+    throw new AppError('Access Restricted: You are not assigned to this private exam.', 403);
   }
 
   const now = new Date();
@@ -1264,18 +1276,36 @@ const createQuiz = async (quizData, user) => {
   return newQuiz;
 };
 
+const canManageQuiz = (quiz, user) => {
+  if (!user) return false;
+  if (user.role === 'admin') return true;
+  const uid = String(user._id);
+  const uname = (user.name || '').trim().toLowerCase();
+  return Boolean(
+    (quiz.createdBy && String(quiz.createdBy) === uid) ||
+      (uname && quiz.creatorName && quiz.creatorName.trim().toLowerCase() === uname)
+  );
+};
+
 const updateQuiz = async (id, quizData, user) => {
   const dbStatus = getDbStatus();
 
   if (dbStatus.isConnected) {
     const quiz = await Quiz.findById(id);
     if (!quiz) return null;
+    if (!canManageQuiz(quiz, user)) {
+      throw new AppError('You do not have permission to edit this quiz.', 403);
+    }
     Object.assign(quiz, quizData);
     return await quiz.save();
   }
 
   const idx = memoryQuizzes.findIndex((q) => String(q._id) === String(id));
   if (idx === -1) return null;
+
+  if (!canManageQuiz(memoryQuizzes[idx], user)) {
+    throw new AppError('You do not have permission to edit this quiz.', 403);
+  }
 
   memoryQuizzes[idx] = {
     ...memoryQuizzes[idx],
@@ -1292,18 +1322,18 @@ const deleteQuiz = async (id, user) => {
     const quiz = await Quiz.findById(id);
     if (!quiz) return null;
 
-    // Protection for default demo quizzes
-    if (initialQuizzes.some(iq => iq.title.toLowerCase() === quiz.title.toLowerCase()) && !quiz.createdBy) {
-      const err = new Error('Default baseline system quizzes cannot be deleted.');
-      err.status = 403;
-      throw err;
+    // Protection for default demo quizzes unless admin
+    if (
+      user?.role !== 'admin' &&
+      initialQuizzes.some((iq) => iq.title.toLowerCase() === quiz.title.toLowerCase()) &&
+      !quiz.createdBy
+    ) {
+      throw new AppError('Default baseline system quizzes cannot be deleted.', 403);
     }
 
-    // Permission check: if quiz has createdBy and user is supplied
-    if (user && quiz.createdBy && String(quiz.createdBy) !== String(user._id) && quiz.creatorName !== user.name) {
-      const err = new Error('You do not have permission to delete this quiz.');
-      err.status = 403;
-      throw err;
+    // Permission check: creator or admin
+    if (!canManageQuiz(quiz, user)) {
+      throw new AppError('You do not have permission to delete this quiz.', 403);
     }
 
     return await Quiz.findByIdAndDelete(id);
@@ -1311,12 +1341,10 @@ const deleteQuiz = async (id, user) => {
 
   const idx = memoryQuizzes.findIndex((q) => String(q._id) === String(id));
   if (idx === -1) return false;
-  
+
   const mQuiz = memoryQuizzes[idx];
-  if (user && mQuiz.createdBy && String(mQuiz.createdBy) !== String(user._id) && mQuiz.creatorName !== user.name) {
-    const err = new Error('You do not have permission to delete this quiz.');
-    err.status = 403;
-    throw err;
+  if (!canManageQuiz(mQuiz, user)) {
+    throw new AppError('You do not have permission to delete this quiz.', 403);
   }
 
   memoryQuizzes.splice(idx, 1);

@@ -19,7 +19,7 @@ export const aiQuizService = {
       method: 'POST',
       body: JSON.stringify(params),
     });
-    return response.data;
+    return response?.data ?? response;
   },
 
   /**

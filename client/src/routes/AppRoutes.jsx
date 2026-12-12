@@ -12,6 +12,7 @@ import EditQuiz from '../pages/CreateQuiz/EditQuiz';
 import AIQuizGenerator from '../pages/AIGenerator/AIQuizGenerator';
 import QuizResult from '../pages/Results/QuizResult';
 import Dashboard from '../pages/Dashboard/Dashboard';
+import AdminPanel from '../pages/Admin/AdminPanel';
 import SupportFAQ from '../pages/Static/SupportFAQ';
 import LegalPages from '../pages/Static/LegalPages';
 
@@ -26,7 +27,7 @@ export const AppRoutes = () => {
       <Route
         path="/take-quiz/:id"
         element={
-          <ProtectedRoute>
+          <ProtectedRoute message="Please login to attend the quiz">
             <TakeQuiz />
           </ProtectedRoute>
         }
@@ -34,7 +35,10 @@ export const AppRoutes = () => {
       <Route
         path="/create-quiz"
         element={
-          <ProtectedRoute>
+          <ProtectedRoute
+            allowedRoles={['teacher', 'admin']}
+            message="Please login as a Teacher or Admin to create quizzes"
+          >
             <CreateQuiz />
           </ProtectedRoute>
         }
@@ -42,7 +46,10 @@ export const AppRoutes = () => {
       <Route
         path="/ai-quiz-generator"
         element={
-          <ProtectedRoute>
+          <ProtectedRoute
+            allowedRoles={['teacher', 'admin']}
+            message="Please login as a Teacher or Admin to use the AI Quiz Generator"
+          >
             <AIQuizGenerator />
           </ProtectedRoute>
         }
@@ -50,7 +57,10 @@ export const AppRoutes = () => {
       <Route
         path="/edit-quiz/:id"
         element={
-          <ProtectedRoute>
+          <ProtectedRoute
+            allowedRoles={['teacher', 'admin']}
+            message="Please login as a Teacher or Admin to edit quizzes"
+          >
             <EditQuiz />
           </ProtectedRoute>
         }
@@ -61,6 +71,17 @@ export const AppRoutes = () => {
         element={
           <ProtectedRoute>
             <Dashboard />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin"
+        element={
+          <ProtectedRoute
+            allowedRoles={['admin']}
+            message="Administrator login required to access the Admin Panel"
+          >
+            <AdminPanel />
           </ProtectedRoute>
         }
       />
@@ -75,4 +96,3 @@ export const AppRoutes = () => {
 };
 
 export default AppRoutes;
-

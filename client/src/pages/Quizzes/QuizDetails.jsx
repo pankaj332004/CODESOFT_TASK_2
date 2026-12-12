@@ -27,7 +27,7 @@ import {
 export const QuizDetails = () => {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { user, isAuthenticated } = useAuth();
+  const { user, isAdmin, isAuthenticated } = useAuth();
   const [quiz, setQuiz] = useState(null);
   const [loading, setLoading] = useState(true);
   const [showLoginModal, setShowLoginModal] = useState(false);
@@ -37,6 +37,7 @@ export const QuizDetails = () => {
 
   const isCreator = Boolean(
     user && quiz && (
+      isAdmin ||
       (quiz.createdBy && String(quiz.createdBy) === String(user._id)) ||
       quiz.creatorName === user.name
     )

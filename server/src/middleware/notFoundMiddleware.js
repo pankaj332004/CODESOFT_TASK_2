@@ -1,7 +1,7 @@
+const AppError = require('../utils/AppError');
+
 const notFound = (req, res, next) => {
-  const error = new Error(`Resource Not Found - ${req.originalUrl}`);
-  res.status(404);
-  next(error);
+  next(new AppError(`Resource Not Found - ${req.originalUrl}`, 404));
 };
 
 module.exports = notFound;

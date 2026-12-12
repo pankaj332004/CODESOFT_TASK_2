@@ -4,12 +4,14 @@ dotenv.config();
 const app = require('./app');
 const { connectDB } = require('./config/db');
 const { seedQuizzes } = require('./services/quizService');
+const { seedDefaultUsers } = require('./services/authService');
 
 const PORT = process.env.PORT || 5000;
 
 // Connect to Database and Start Server
 const startServer = async () => {
   await connectDB();
+  await seedDefaultUsers();
   await seedQuizzes();
 
   app.listen(PORT, () => {

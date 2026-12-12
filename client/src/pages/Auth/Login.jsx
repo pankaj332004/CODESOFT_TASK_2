@@ -40,16 +40,14 @@ export const Login = () => {
     }
   };
 
-  const handleDemoLogin = async () => {
+  const handleDemoLogin = async (demoEmail = 'demo@quizmaker.com', demoLabel = 'Demo') => {
     setError('');
     setLoading(true);
     try {
-      await login('demo@quizmaker.com', 'password123');
+      await login(demoEmail, 'password123');
       navigate(from, { replace: true });
     } catch (err) {
-      setError('Demo login failed. Trying guest mode...');
-      guestLogin();
-      navigate(from, { replace: true });
+      setError(`${demoLabel} login failed. Please check the server connection.`);
     } finally {
       setLoading(false);
     }
@@ -130,11 +128,31 @@ export const Login = () => {
             <Button
               variant="secondary"
               size="md"
-              onClick={handleDemoLogin}
+              onClick={() => handleDemoLogin('demo@quizmaker.com', 'Student')}
               icon={<Sparkles size={16} />}
               className="quick-demo-btn"
             >
-              One-Click Demo Account
+              Demo Student
+            </Button>
+
+            <Button
+              variant="secondary"
+              size="md"
+              onClick={() => handleDemoLogin('priya@quizmaker.com', 'Teacher')}
+              icon={<Sparkles size={16} />}
+              className="quick-demo-btn"
+            >
+              Demo Teacher
+            </Button>
+
+            <Button
+              variant="outline"
+              size="md"
+              onClick={() => handleDemoLogin('admin@quizmaker.com', 'Admin')}
+              icon={<Sparkles size={16} />}
+              className="quick-demo-btn"
+            >
+              Demo Admin
             </Button>
 
             <Button

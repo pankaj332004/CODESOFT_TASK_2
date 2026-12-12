@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const Result = require('../models/Result');
+const AppError = require('../utils/AppError');
 const { getDbStatus } = require('../config/db');
 const { getQuizById } = require('./quizService');
 const calculateScore = require('../utils/calculateScore');
@@ -18,9 +19,7 @@ const submitQuizResult = async ({
 }) => {
   const quiz = await getQuizById(quizId, user);
   if (!quiz) {
-    const error = new Error('Quiz not found or access denied');
-    error.statusCode = 404;
-    throw error;
+    throw new AppError('Quiz not found or access denied', 404);
   }
 
   // Check if exam window expired or if forced zero marks
@@ -162,16 +161,18 @@ const getUserResults = async (userId) => {
 const getQuizGradebook = async (quizId, user) => {
   const quiz = await getQuizById(quizId, user);
   if (!quiz) {
-    const error = new Error('Quiz not found');
-    error.statusCode = 404;
-    throw error;
+    throw new AppError('Quiz not found', 404);
   }
 
-  // Permission verification: creator can view gradebook
-  if (user && quiz.createdBy && String(quiz.createdBy) !== String(user._id) && quiz.creatorName !== user.name) {
-    const err = new Error('You do not have authorization to view the gradebook for this quiz.');
-    err.statusCode = 403;
-    throw err;
+  // Permission verification: creator or admin can view gradebook
+  const isAdmin = user?.role === 'admin';
+  const isOwner =
+    user &&
+    ((quiz.createdBy && String(quiz.createdBy) === String(user._id)) ||
+      (quiz.creatorName && user.name && quiz.creatorName.toLowerCase() === user.name.toLowerCase()));
+
+  if (!isAdmin && !isOwner) {
+    throw new AppError('You do not have authorization to view the gradebook for this quiz.', 403);
   }
 
   const dbStatus = getDbStatus();

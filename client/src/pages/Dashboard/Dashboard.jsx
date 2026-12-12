@@ -27,11 +27,12 @@ import {
   Lock,
   Key,
   Globe,
+  ShieldCheck,
 } from 'lucide-react';
 
 export const Dashboard = () => {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, role, isAdmin, canManageQuizzes } = useAuth();
 
   const [myResults, setMyResults] = useState([]);
   const [myQuizzes, setMyQuizzes] = useState([]);
@@ -261,7 +262,9 @@ export const Dashboard = () => {
         <div className="dash-greeting">
           <div className="dash-welcome-tag">
             <GraduationCap size={16} />
-            <span>Personal Learning Hub</span>
+            <span>
+              {isAdmin ? 'Admin Control Hub' : canManageQuizzes ? 'Teacher Studio & Learning Hub' : 'Student Learning Hub'}
+            </span>
           </div>
           <h1 className="dash-title">Welcome back, {user?.name || 'Rahul'} 👋</h1>
           <h2 className="dash-subheading">Your Learning Dashboard</h2>
@@ -294,17 +297,29 @@ export const Dashboard = () => {
         </div>
 
         <div className="dash-banner-actions">
+          {isAdmin && (
+            <Button
+              variant="secondary"
+              onClick={() => navigate('/admin')}
+              icon={<ShieldCheck size={18} />}
+              iconPosition="left"
+            >
+              Open Admin Panel
+            </Button>
+          )}
+          {canManageQuizzes && (
+            <Button
+              variant="primary"
+              onClick={() => navigate('/create-quiz')}
+              icon={<Plus size={18} />}
+              iconPosition="left"
+              className="dash-create-btn"
+            >
+              Create New Quiz
+            </Button>
+          )}
           <Button
-            variant="primary"
-            onClick={() => navigate('/create-quiz')}
-            icon={<Plus size={18} />}
-            iconPosition="left"
-            className="dash-create-btn"
-          >
-            Create New Quiz
-          </Button>
-          <Button
-            variant="outline"
+            variant={canManageQuizzes ? 'outline' : 'primary'}
             onClick={() => navigate('/quizzes')}
             icon={<Play size={16} />}
             iconPosition="left"
@@ -348,11 +363,17 @@ export const Dashboard = () => {
             <div className="stat-card-icon icon-created">
               <HelpCircle size={24} />
             </div>
-            <span className="stat-card-trend">Author Level</span>
+            <span className="stat-card-trend">
+              {canManageQuizzes ? 'Author Level' : 'Role Access'}
+            </span>
           </div>
           <div className="stat-card-data">
-            <span className="stat-card-value">{createdCount}</span>
-            <span className="stat-card-label">Quizzes Created</span>
+            <span className="stat-card-value">
+              {canManageQuizzes ? createdCount : (role || 'student').toUpperCase()}
+            </span>
+            <span className="stat-card-label">
+              {canManageQuizzes ? 'Quizzes Created' : 'Account Role'}
+            </span>
           </div>
         </div>
       </div>
@@ -555,7 +576,8 @@ export const Dashboard = () => {
         </section>
       )}
 
-      {/* My Created Quizzes Section */}
+      {/* My Created Quizzes Section (Teachers & Admins only) */}
+      {canManageQuizzes && (
       <section className="dash-section-box dash-created-section">
         <div className="dash-section-header">
           <div className="section-title-wrap">
@@ -642,6 +664,7 @@ export const Dashboard = () => {
           </div>
         )}
       </section>
+      )}
 
       {gradebookQuiz && (
         <GradebookModal

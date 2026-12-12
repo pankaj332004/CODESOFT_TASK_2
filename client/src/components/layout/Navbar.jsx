@@ -4,11 +4,14 @@ import { useAuth } from '../../hooks/useAuth';
 import { QuizLogo } from '../../assets/icons/CategoryIcons';
 import Button from '../common/Button';
 import ThemeToggle from '../common/ThemeToggle';
-import { LogOut, User as UserIcon, PlusCircle } from 'lucide-react';
+import { LogOut, User as UserIcon, ShieldCheck } from 'lucide-react';
 
 export const Navbar = () => {
-  const { user, isAuthenticated, logout } = useAuth();
+  const { user, role, isAdmin, canManageQuizzes, isAuthenticated, logout } = useAuth();
   const navigate = useNavigate();
+
+  const roleBadgeLabel =
+    role === 'admin' ? 'Admin' : role === 'teacher' ? 'Teacher' : 'Student';
 
   return (
     <header className="qm-navbar-header">
@@ -36,22 +39,39 @@ export const Navbar = () => {
           >
             Quizzes
           </NavLink>
-          <NavLink
-            to="/create-quiz"
-            className={({ isActive }) =>
-              `qm-nav-link ${isActive ? 'active' : ''}`
-            }
-          >
-            Create Quiz
-          </NavLink>
-          <NavLink
-            to="/ai-quiz-generator"
-            className={({ isActive }) =>
-              `qm-nav-link qm-nav-ai-link ${isActive ? 'active' : ''}`
-            }
-          >
-            <span className="ai-nav-badge">✨ AI Generator</span>
-          </NavLink>
+          {(!isAuthenticated || canManageQuizzes) && (
+            <>
+              <NavLink
+                to="/create-quiz"
+                className={({ isActive }) =>
+                  `qm-nav-link ${isActive ? 'active' : ''}`
+                }
+              >
+                Create Quiz
+              </NavLink>
+              <NavLink
+                to="/ai-quiz-generator"
+                className={({ isActive }) =>
+                  `qm-nav-link qm-nav-ai-link ${isActive ? 'active' : ''}`
+                }
+              >
+                <span className="ai-nav-badge">✨ AI Generator</span>
+              </NavLink>
+            </>
+          )}
+          {isAdmin && (
+            <NavLink
+              to="/admin"
+              className={({ isActive }) =>
+                `qm-nav-link ${isActive ? 'active' : ''}`
+              }
+            >
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                <ShieldCheck size={15} />
+                Admin Panel
+              </span>
+            </NavLink>
+          )}
         </nav>
 
         {/* Actions: Theme Toggle & Auth Buttons */}
@@ -64,11 +84,33 @@ export const Navbar = () => {
                   <UserIcon size={16} />
                 </div>
                 <span className="user-badge-name">{user?.name || 'My Dashboard'}</span>
+                <span
+                  style={{
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    padding: '2px 7px',
+                    borderRadius: '999px',
+                    background:
+                      role === 'admin'
+                        ? 'rgba(220, 38, 38, 0.14)'
+                        : role === 'teacher'
+                        ? 'rgba(37, 99, 235, 0.14)'
+                        : 'rgba(16, 185, 129, 0.14)',
+                    color:
+                      role === 'admin'
+                        ? '#dc2626'
+                        : role === 'teacher'
+                        ? '#2563eb'
+                        : '#059669',
+                  }}
+                >
+                  {roleBadgeLabel}
+                </span>
               </NavLink>
 
               <button
-                onClick={() => {
-                  logout();
+                onClick={async () => {
+                  await logout();
                   navigate('/');
                 }}
                 className="qm-logout-btn"
