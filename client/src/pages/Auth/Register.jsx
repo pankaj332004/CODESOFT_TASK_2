@@ -20,6 +20,14 @@ export const Register = () => {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
+  const passwordChecks = {
+    minLength: password.length >= 6,
+    uppercase: /[A-Z]/.test(password),
+    lowercase: /[a-z]/.test(password),
+    number: /[0-9]/.test(password),
+    special: /[^A-Za-z0-9\s]/.test(password),
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
 
@@ -28,8 +36,24 @@ export const Register = () => {
       return;
     }
 
-    if (password.length < 6) {
+    if (!passwordChecks.minLength) {
       setError('Password must be at least 6 characters long');
+      return;
+    }
+    if (!passwordChecks.uppercase) {
+      setError('Password must include at least one uppercase letter (A-Z)');
+      return;
+    }
+    if (!passwordChecks.lowercase) {
+      setError('Password must include at least one lowercase letter (a-z)');
+      return;
+    }
+    if (!passwordChecks.number) {
+      setError('Password must include at least one number (0-9)');
+      return;
+    }
+    if (!passwordChecks.special) {
+      setError('Password must include at least one special character (e.g. @, #, $, !, %)');
       return;
     }
 
@@ -107,12 +131,41 @@ export const Register = () => {
               label="Password"
               id="register-password"
               type="password"
-              placeholder="At least 6 characters"
+              placeholder="e.g. Quiz@2026"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               icon={<Lock size={18} />}
               required
             />
+
+            <div
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                gap: '6px 12px',
+                fontSize: '12px',
+                marginTop: '-6px',
+                marginBottom: '6px',
+              }}
+            >
+              {[
+                { ok: passwordChecks.minLength, label: '6+ chars' },
+                { ok: passwordChecks.uppercase, label: '1 uppercase (A-Z)' },
+                { ok: passwordChecks.lowercase, label: '1 lowercase (a-z)' },
+                { ok: passwordChecks.number, label: '1 number (0-9)' },
+                { ok: passwordChecks.special, label: '1 special (@#$!)' },
+              ].map((rule) => (
+                <span
+                  key={rule.label}
+                  style={{
+                    color: rule.ok ? '#059669' : 'var(--text-secondary, #64748b)',
+                    fontWeight: rule.ok ? 600 : 400,
+                  }}
+                >
+                  {rule.ok ? '✓' : '•'} {rule.label}
+                </span>
+              ))}
+            </div>
 
             <Input
               label="Confirm Password"
