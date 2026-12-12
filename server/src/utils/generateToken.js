@@ -1,10 +1,15 @@
 const jwt = require('jsonwebtoken');
 
 const getAccessSecret = () =>
-  process.env.JWT_ACCESS_SECRET || process.env.JWT_SECRET || 'supersecret_quizmaker_jwt_key_2026';
+  (process.env.JWT_ACCESS_SECRET || process.env.JWT_SECRET || 'supersecret_quizmaker_jwt_key_2026').trim();
 
 const getRefreshSecret = () =>
-  process.env.JWT_REFRESH_SECRET || process.env.JWT_SECRET || 'supersecret_quizmaker_refresh_key_2026';
+  (
+    process.env.JWT_REFRESH_SECRET ||
+    process.env.JWT_REFRESH_TOKEN ||
+    process.env.JWT_SECRET ||
+    'supersecret_quizmaker_refresh_key_2026'
+  ).trim();
 
 const generateAccessToken = (id, role = 'student') => {
   return jwt.sign({ id, role, type: 'access' }, getAccessSecret(), {

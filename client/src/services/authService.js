@@ -1,5 +1,6 @@
 import apiClient from './api';
 import { STORAGE_KEYS } from '../utils/constants';
+import { createPkcePair } from '../utils/pkce';
 
 const cacheUserProfile = (user) => {
   if (user && user._id) {
@@ -17,13 +18,29 @@ const cacheUserProfile = (user) => {
 
 export const authService = {
   async login(credentials) {
-    const data = await apiClient('/auth/login', {
+    // PKCE Step 1: Generate verifier + S256 challenge and request single-use auth code
+    const { codeVerifier, codeChallenge, codeChallengeMethod } = await createPkcePair();
+
+    const grant = await apiClient('/auth/login', {
       method: 'POST',
-      body: JSON.stringify(credentials),
+      body: JSON.stringify({
+        ...credentials,
+        codeChallenge,
+        codeChallengeMethod,
+      }),
     });
 
-    cacheUserProfile(data);
-    return data;
+    // PKCE Step 2: Exchange authorization code + codeVerifier for HttpOnly cookie session
+    const user = await apiClient('/auth/pkce/token', {
+      method: 'POST',
+      body: JSON.stringify({
+        code: grant.code,
+        codeVerifier,
+      }),
+    });
+
+    cacheUserProfile(user);
+    return user;
   },
 
   async register(userInfo) {

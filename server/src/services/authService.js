@@ -1,6 +1,12 @@
-const bcrypt = require('bcryptjs');
+const crypto = require('crypto');
 const User = require('../models/User');
 const AppError = require('../utils/AppError');
+const {
+  validatePasswordStrength,
+  hashPassword,
+  hashPasswordSync,
+  comparePassword,
+} = require('../utils/passwordUtils');
 const {
   generateAccessToken,
   generateRefreshToken,
@@ -8,13 +14,15 @@ const {
 } = require('../utils/generateToken');
 const { getDbStatus } = require('../config/db');
 
-// Built-in initial users for all 3 roles (student, teacher, admin)
+const DEFAULT_DEMO_PASSWORD = 'password123';
+
+// Built-in initial users for all 3 roles (passwords stored strictly as bcrypt hashes)
 const memoryUsers = [
   {
     _id: 'usr_demo_1',
     name: 'Demo Student',
     email: 'demo@quizmaker.com',
-    password: 'password123',
+    password: hashPasswordSync(DEFAULT_DEMO_PASSWORD),
     role: 'student',
     avatar: '',
     refreshToken: '',
@@ -24,7 +32,7 @@ const memoryUsers = [
     _id: 'usr_priya_2',
     name: 'Priya Sharma',
     email: 'priya@quizmaker.com',
-    password: 'password123',
+    password: hashPasswordSync(DEFAULT_DEMO_PASSWORD),
     role: 'teacher',
     avatar: '',
     refreshToken: '',
@@ -34,7 +42,7 @@ const memoryUsers = [
     _id: 'usr_admin_1',
     name: 'Platform Admin',
     email: 'admin@quizmaker.com',
-    password: 'password123',
+    password: hashPasswordSync(DEFAULT_DEMO_PASSWORD),
     role: 'admin',
     avatar: '',
     refreshToken: '',
@@ -43,6 +51,17 @@ const memoryUsers = [
 ];
 
 const PUBLIC_REGISTER_ROLES = ['student', 'teacher'];
+const PKCE_CODE_TTL_MS = 60 * 1000; // 60 seconds single-use window
+const pkceCodeStore = new Map();
+
+const pruneExpiredPkceCodes = () => {
+  const now = Date.now();
+  for (const [code, entry] of pkceCodeStore.entries()) {
+    if (entry.expiresAt <= now) {
+      pkceCodeStore.delete(code);
+    }
+  }
+};
 
 const sanitizeUser = (user) => ({
   _id: user._id,
@@ -87,6 +106,11 @@ const issueTokenPair = async (userRecord) => {
 };
 
 const registerUser = async ({ name, email, password, role = 'student' }) => {
+  const pwdCheck = validatePasswordStrength(password);
+  if (!pwdCheck.valid) {
+    throw new AppError(pwdCheck.message, 400);
+  }
+
   const dbStatus = getDbStatus();
   // Only allow student or teacher during self-registration (admin cannot be self-assigned)
   const assignedRole = PUBLIC_REGISTER_ROLES.includes(String(role).toLowerCase())
@@ -109,8 +133,7 @@ const registerUser = async ({ name, email, password, role = 'student' }) => {
     throw new AppError('User with this email already exists', 400);
   }
 
-  const salt = await bcrypt.genSalt(10);
-  const hashedPassword = await bcrypt.hash(password, salt);
+  const hashedPassword = await hashPassword(password);
 
   const newUser = {
     _id: `usr_${Date.now()}`,
@@ -127,7 +150,7 @@ const registerUser = async ({ name, email, password, role = 'student' }) => {
   return await issueTokenPair(newUser);
 };
 
-const loginUser = async ({ email, password }) => {
+const verifyUserCredentials = async ({ email, password }) => {
   const dbStatus = getDbStatus();
 
   if (dbStatus.isConnected) {
@@ -135,32 +158,90 @@ const loginUser = async ({ email, password }) => {
     if (!user || !(await user.matchPassword(password))) {
       throw new AppError('Invalid email or password', 401);
     }
-
-    return await issueTokenPair(user);
+    return user;
   }
 
-  // Fallback store
+  // Fallback store (always verify against bcrypt hash)
   const user = memoryUsers.find((u) => u.email.toLowerCase() === email.toLowerCase());
-  if (!user) {
+  if (!user || !(await comparePassword(password, user.password))) {
     throw new AppError('Invalid email or password', 401);
   }
 
-  // Allow default plaintext password check for demo or bcrypt
-  let isMatch = false;
-  if (user.password === password) {
-    isMatch = true;
-  } else {
-    try {
-      isMatch = await bcrypt.compare(password, user.password);
-    } catch {
-      isMatch = false;
-    }
+  return user;
+};
+
+const initiatePkceLogin = async ({
+  email,
+  password,
+  codeChallenge,
+  codeChallengeMethod = 'S256',
+}) => {
+  if (!codeChallenge || typeof codeChallenge !== 'string' || codeChallenge.trim().length < 43) {
+    throw new AppError('Valid PKCE codeChallenge is required', 400);
   }
 
-  if (!isMatch) {
-    throw new AppError('Invalid email or password', 401);
+  if (codeChallengeMethod !== 'S256') {
+    throw new AppError('Only PKCE S256 codeChallengeMethod is supported', 400);
   }
 
+  const user = await verifyUserCredentials({ email, password });
+
+  pruneExpiredPkceCodes();
+
+  const code = crypto.randomBytes(32).toString('base64url');
+  pkceCodeStore.set(code, {
+    userId: String(user._id),
+    codeChallenge: codeChallenge.trim(),
+    codeChallengeMethod: 'S256',
+    expiresAt: Date.now() + PKCE_CODE_TTL_MS,
+  });
+
+  return {
+    code,
+    codeChallengeMethod: 'S256',
+    expiresIn: Math.floor(PKCE_CODE_TTL_MS / 1000),
+  };
+};
+
+const exchangePkceCode = async ({ code, codeVerifier }) => {
+  if (!code || !codeVerifier) {
+    throw new AppError('PKCE authorization code and codeVerifier are required', 400);
+  }
+
+  const entry = pkceCodeStore.get(code);
+  // Single-use: delete immediately on first attempt
+  pkceCodeStore.delete(code);
+
+  if (!entry || Date.now() > entry.expiresAt) {
+    throw new AppError('Authorization code is invalid or has expired', 401);
+  }
+
+  const expectedChallenge = crypto
+    .createHash('sha256')
+    .update(String(codeVerifier))
+    .digest('base64url');
+
+  const expectedBuf = Buffer.from(expectedChallenge, 'utf8');
+  const storedBuf = Buffer.from(entry.codeChallenge, 'utf8');
+
+  if (expectedBuf.length !== storedBuf.length || !crypto.timingSafeEqual(expectedBuf, storedBuf)) {
+    throw new AppError('PKCE verification failed: invalid codeVerifier', 401);
+  }
+
+  const dbStatus = getDbStatus();
+  const userRecord = dbStatus.isConnected
+    ? await User.findById(entry.userId)
+    : memoryUsers.find((u) => String(u._id) === String(entry.userId));
+
+  if (!userRecord) {
+    throw new AppError('User not found', 401);
+  }
+
+  return await issueTokenPair(userRecord);
+};
+
+const loginUser = async ({ email, password }) => {
+  const user = await verifyUserCredentials({ email, password });
   return await issueTokenPair(user);
 };
 
@@ -225,7 +306,7 @@ const seedDefaultUsers = async () => {
         await User.create({
           name: u.name,
           email: u.email,
-          password: u.password,
+          password: DEFAULT_DEMO_PASSWORD,
           role: u.role,
           avatar: u.avatar,
         });
@@ -243,6 +324,8 @@ module.exports = {
   findSafeUserById,
   registerUser,
   loginUser,
+  initiatePkceLogin,
+  exchangePkceCode,
   refreshAuthTokens,
   logoutUser,
   seedDefaultUsers,

@@ -2,7 +2,8 @@ const AppError = require('../utils/AppError');
 const successResponse = require('../utils/successResponse');
 const {
   registerUser,
-  loginUser,
+  initiatePkceLogin,
+  exchangePkceCode,
   refreshAuthTokens,
   logoutUser,
 } = require('../services/authService');
@@ -29,20 +30,42 @@ const register = async (req, res, next) => {
   }
 };
 
-// @desc Login user & store accessToken + refreshToken in HttpOnly cookies
-// @route POST /api/auth/login
+// @desc PKCE Step 1: Verify credentials + codeChallenge and issue short-lived single-use authorization code
+// @route POST /api/auth/login (and POST /api/auth/pkce/authorize)
 const login = async (req, res, next) => {
   try {
-    const { email, password } = req.body;
+    const { email, password, codeChallenge, codeChallengeMethod } = req.body;
     if (!email || !password) {
       return next(new AppError('Please provide email and password', 400));
     }
 
-    const { user, accessToken, refreshToken } = await loginUser({ email, password });
+    const pkceGrant = await initiatePkceLogin({
+      email,
+      password,
+      codeChallenge,
+      codeChallengeMethod,
+    });
+
+    return successResponse(res, {
+      statusCode: 200,
+      message: 'PKCE authorization code issued',
+      data: pkceGrant,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc PKCE Step 2: Verify code + codeVerifier and issue accessToken + refreshToken in HttpOnly cookies
+// @route POST /api/auth/pkce/token
+const exchangePkceToken = async (req, res, next) => {
+  try {
+    const { code, codeVerifier } = req.body;
+    const { user, accessToken, refreshToken } = await exchangePkceCode({ code, codeVerifier });
     setAuthCookies(res, accessToken, refreshToken);
     return successResponse(res, {
       statusCode: 200,
-      message: 'Login successful',
+      message: 'Login successful via PKCE',
       data: user,
     });
   } catch (error) {
@@ -104,6 +127,7 @@ const getProfile = async (req, res, next) => {
 module.exports = {
   register,
   login,
+  exchangePkceToken,
   refresh,
   logout,
   getProfile,
