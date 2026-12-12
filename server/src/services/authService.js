@@ -208,6 +208,11 @@ const exchangePkceCode = async ({ code, codeVerifier }) => {
     throw new AppError('PKCE authorization code and codeVerifier are required', 400);
   }
 
+  const verifierStr = String(codeVerifier);
+  if (verifierStr.length < 43 || verifierStr.length > 128) {
+    throw new AppError('Invalid PKCE codeVerifier length', 400);
+  }
+
   const entry = pkceCodeStore.get(code);
   // Single-use: delete immediately on first attempt
   pkceCodeStore.delete(code);
@@ -218,7 +223,7 @@ const exchangePkceCode = async ({ code, codeVerifier }) => {
 
   const expectedChallenge = crypto
     .createHash('sha256')
-    .update(String(codeVerifier))
+    .update(verifierStr)
     .digest('base64url');
 
   const expectedBuf = Buffer.from(expectedChallenge, 'utf8');
@@ -238,11 +243,6 @@ const exchangePkceCode = async ({ code, codeVerifier }) => {
   }
 
   return await issueTokenPair(userRecord);
-};
-
-const loginUser = async ({ email, password }) => {
-  const user = await verifyUserCredentials({ email, password });
-  return await issueTokenPair(user);
 };
 
 const refreshAuthTokens = async (incomingRefreshToken) => {
@@ -323,7 +323,6 @@ module.exports = {
   sanitizeUser,
   findSafeUserById,
   registerUser,
-  loginUser,
   initiatePkceLogin,
   exchangePkceCode,
   refreshAuthTokens,

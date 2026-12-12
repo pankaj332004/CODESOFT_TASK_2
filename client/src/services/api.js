@@ -2,7 +2,7 @@ import { STORAGE_KEYS } from '../utils/constants';
 
 const BASE_URL = import.meta.env.VITE_API_URL || '/api';
 
-const SKIP_REFRESH_ENDPOINTS = ['/auth/login', '/auth/register', '/auth/refresh', '/auth/logout'];
+const SKIP_REFRESH_ENDPOINTS = ['/auth/login', '/auth/pkce', '/auth/register', '/auth/refresh', '/auth/logout'];
 
 let refreshPromise = null;
 
